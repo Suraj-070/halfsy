@@ -12,7 +12,7 @@
       "infoPlist": {}
     },
     "android": {
-      "package": "com.example.halfsy",
+      "package": "com.suraj.halfsy",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#6A58F0",
