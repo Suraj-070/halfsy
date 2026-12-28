@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useApp } from '../../lib/ctx';
 import { C } from '../../lib/theme';
-import { Icon } from '../../lib/ui';
+import { TabBar } from '../../lib/tabbar';
 import { activityText } from '../../lib/activity';
 import { getPushToken, showNow } from '../../lib/push';
 
@@ -26,10 +26,9 @@ export default function TabsLayout() {
     });
     return () => { stopped = true; clearInterval(timer); };
   }, [api, lang]);
-  const tab = (name, key) => <Tabs.Screen name={name} options={{ title: t(key), tabBarIcon: ({ color }) => <Icon name={key} color={color} /> }} />;
   return (
-    <Tabs screenOptions={{ headerShown: false, animation: Platform.OS === 'web' ? 'fade' : 'shift', tabBarActiveTintColor: C.lilac, tabBarInactiveTintColor: C.muted, tabBarStyle: { backgroundColor: C.tab, borderTopColor: C.line }, sceneStyle: { backgroundColor: C.bg } }}>
-      {tab('index', 'home')}{tab('rooms', 'rooms')}{tab('insights', 'insights')}{tab('profile', 'profile')}
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, animation: Platform.OS === 'web' ? 'fade' : 'shift', sceneStyle: { backgroundColor: C.bg } }}>
+      <Tabs.Screen name="index" /><Tabs.Screen name="rooms" /><Tabs.Screen name="insights" /><Tabs.Screen name="profile" />
     </Tabs>
   );
 }

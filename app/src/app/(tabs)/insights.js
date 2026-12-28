@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { useApp } from '../../lib/ctx';
+import { MONTHS } from '../../lib/calendar';
+import { useApp, useLive } from '../../lib/ctx';
 import { C, CATS } from '../../lib/theme';
 import { fmt, toMinor } from '../../lib/money';
 import { budgetRows, byMonth, lastMonths, personal } from '../../lib/stats';
@@ -10,21 +11,22 @@ import { reportHtml, saveReport } from '../../lib/report';
 import { Bar, Btn, Card, Chips, Err, Field, H, Screen, Segmented, Skeleton, T, tap } from '../../lib/ui';
 
 export default function Insights() {
-  const { api, t, home, session, save, version } = useApp();
+  const { api, t, lang, home, session, save, version } = useApp();
   const [reportMonth, setReportMonth] = useState(() => lastMonths(1)[0]);
-  const [data, setData] = useState(null);
   const [tab, setTab] = useState('overview');
   const [edit, setEdit] = useState(null); // text values while editing budgets
   const [error, setError] = useState('');
+  const { data: [expenses, r], error: loadError } = useLive(['/expenses', '/rates']);
+  const data = expenses ? { expenses: personal(expenses), rates: r?.rates } : null;
+  // Budgets may have been changed on another device.
   useFocusEffect(useCallback(() => {
-    Promise.all([api('/expenses'), api('/rates'), api('/me')]).then(([expenses, r, user]) => {
-      setData({ expenses: personal(expenses), rates: r.rates }); setError('');
+    api('/me').then((user) => {
       const { avatar, ...me } = user;
       if (JSON.stringify(me) !== JSON.stringify(session.user)) save({ ...session, user: me });
-    }).catch((e) => setError(e.message));
+    }).catch(() => {});
   }, [api, version]));
 
-  if (!data) return <Screen><H>{t('insights')}</H><Err>{error}</Err>{!error && <Skeleton />}</Screen>;
+  if (!data) return <Screen><H>{t('insights')}</H><Err>{loadError}</Err>{!loadError && <Skeleton />}</Screen>;
 
   const months = lastMonths(6), all = byMonth(data.expenses, home, data.rates);
   const now = all[months[5]] || { total: 0, cats: {} }, before = all[months[4]]?.total || 0;
@@ -60,7 +62,7 @@ export default function Insights() {
           {months.map((m, i) => (
             <View key={m} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
               <Animated.View entering={FadeInDown.delay(i * 60)} accessibilityLabel={`${m} ${fmt(all[m]?.total || 0, home)}`} style={{ width: '100%', height: Math.max(4, ((all[m]?.total || 0) / max) * 110), borderRadius: 8, backgroundColor: i === 5 ? C.violet : C.chip }} />
-              <T muted>{m.slice(5)}</T>
+              <T muted>{MONTHS[lang][Number(m.slice(5)) - 1].slice(0, lang === 'en' ? 3 : undefined)}</T>
             </View>
           ))}
         </View>
@@ -72,7 +74,7 @@ export default function Insights() {
           {Object.entries(now.cats).sort((a, b) => b[1] - a[1]).map(([cat, v]) => (
             <View key={cat} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T>{t(cat)}</T><T>{fmt(v, home)} · {Math.round((v / now.total) * 100)}%</T></View>
-              <Bar part={v / now.total} />
+              <Bar part={v / now.total} color={C.cats[cat] || C.cats.other} />
             </View>
           ))}
         </Card>

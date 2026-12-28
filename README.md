@@ -53,6 +53,11 @@ program for iPhone), and install a development or store build.
   Without it, a link only opens the app on your own network.
 - Text follows the phone's text size setting (capped so layouts hold).
 
+## Live sync
+Open apps update by themselves when you or a room member changes something (Socket.io).
+New expenses without a photo, repeat or custom split show at once and are sent in the
+background. The app also opens from the last saved data while the server is waking up.
+
 ## Not built yet
 Web or email reminders, email verification at sign-up, a privacy policy page.
 

@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from './theme';
+
+// Outfit for Latin text. Nepali keeps the system font, which has proper bold Devanagari.
+let latin = true;
+export const setFontLang = (lang) => { latin = lang !== 'ne'; };
+const FACES = { 400: 'Outfit_400Regular', 500: 'Outfit_500Medium', 600: 'Outfit_600SemiBold', 700: 'Outfit_700Bold' };
+export const face = (weight = 400) => (latin ? { fontFamily: FACES[weight === 'bold' ? 700 : weight] || FACES[400], fontWeight: 'normal' } : { fontWeight: String(weight) });
 
 export const tap = () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 export const confirm = (title, ok) => (Platform.OS === 'web'
@@ -41,9 +47,9 @@ export function Screen({ children, top = true, footer }) {
   );
 }
 const move = LinearTransition.duration(220);
-// Cards fade up as they appear and glide when the list around them changes.
+// Cards glide when the list around them changes.
 export const Card = ({ children, style, i = 0 }) => (
-  <Animated.View entering={FadeInDown.duration(320).delay(Math.min(i, 8) * 45)} layout={move} style={[s.card, style]}>{children}</Animated.View>
+  <Animated.View entering={FadeIn.duration(180)} layout={move} style={[s.card, style]}>{children}</Animated.View>
 );
 // Anything tappable springs in slightly under the finger.
 export function Press({ children, style, outer, onPress, disabled, ...p }) {
@@ -90,13 +96,16 @@ export function useCountUp(target, ms = 600) {
   }, [target]);
   return value;
 }
-export const H = ({ children }) => <Text style={s.h}>{children}</Text>;
-export const T = ({ children, muted, style }) => <Text maxFontSizeMultiplier={1.4} style={[{ color: muted ? C.muted : C.text, fontSize: muted ? 13 : 15 }, style]}>{children}</Text>;
+export const H = ({ children }) => <Text maxFontSizeMultiplier={1.4} style={[s.h, face(700)]}>{children}</Text>;
+export function T({ children, muted, style }) {
+  const flat = StyleSheet.flatten([{ color: muted ? C.muted : C.text, fontSize: muted ? 13 : 15 }, style]);
+  return <Text maxFontSizeMultiplier={1.4} style={[flat, face(flat.fontWeight || 400)]}>{children}</Text>;
+}
 export const Err = ({ children }) => (children ? <Text accessibilityRole="alert" style={{ color: C.red }}>{children}</Text> : null);
 export const Btn = ({ title, onPress, quiet, disabled, small }) => (
   <Press disabled={disabled} onPress={() => { tap(); onPress(); }}
     style={[s.btn, small && s.small, quiet && { backgroundColor: C.chip }, disabled && { opacity: 0.6 }]}>
-    <Text maxFontSizeMultiplier={1.4} style={[s.btnText, quiet && { color: C.text }, small && { fontSize: 13 }]}>{title}</Text>
+    <Text maxFontSizeMultiplier={1.4} style={[s.btnText, face(600), quiet && { color: C.text }, small && { fontSize: 13 }]}>{title}</Text>
   </Press>
 );
 export const Chips = ({ options, value, onChange, label = (x) => x }) => (
@@ -105,7 +114,7 @@ export const Chips = ({ options, value, onChange, label = (x) => x }) => (
       const on = Array.isArray(value) ? value.includes(o) : value === o;
       return (
         <Press key={o} accessibilityState={{ selected: on }} onPress={() => { tap(); onChange(o); }} style={[s.chip, on && { backgroundColor: C.violet }]}>
-          <Text maxFontSizeMultiplier={1.4} style={{ color: on ? '#fff' : C.text, fontWeight: '600', fontSize: 14 }}>{label(o)}</Text>
+          <Text maxFontSizeMultiplier={1.4} style={[{ color: on ? '#fff' : C.text, fontSize: 14 }, face(600)]}>{label(o)}</Text>
         </Press>
       );
     })}
@@ -116,7 +125,7 @@ export function Segmented({ options, value, onChange, label }) {
   const [width, setWidth] = useState(0);
   const each = width / options.length;
   const x = useSharedValue(0);
-  useEffect(() => { x.value = withTiming(options.indexOf(value) * each, { duration: 220 }); }, [value, each]);
+  useEffect(() => { x.value = withSpring(options.indexOf(value) * each, { damping: 22, stiffness: 260 }); }, [value, each]);
   const anim = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <View style={{ backgroundColor: C.chip, borderRadius: 24, padding: 4 }}>
@@ -124,7 +133,7 @@ export function Segmented({ options, value, onChange, label }) {
         {width > 0 && <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: each, borderRadius: 20, backgroundColor: C.violet }, anim]} />}
         {options.map((o) => (
           <Pressable key={o} accessibilityRole="tab" accessibilityState={{ selected: o === value }} onPress={() => { tap(); onChange(o); }} style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}>
-            <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: o === value ? '#fff' : C.muted, fontWeight: '600', fontSize: 13 }}>{label(o)}</Text>
+            <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[{ color: o === value ? '#fff' : C.muted, fontSize: 13 }, face(600)]}>{label(o)}</Text>
           </Pressable>
         ))}
       </View>
@@ -148,19 +157,19 @@ export const Head = ({ title, action, onPress }) => (
 export const Field = ({ label, ...p }) => (
   <View style={{ gap: 6 }}>
     <T muted>{label}</T>
-    <TextInput accessibilityLabel={label} placeholderTextColor={C.muted} style={s.input} {...p} />
+    <TextInput accessibilityLabel={label} placeholderTextColor={C.muted} style={[s.input, face(400)]} {...p} />
   </View>
 );
 const makeStyles = () => StyleSheet.create({
   screen: { paddingHorizontal: 16, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  card: { backgroundColor: C.card, borderRadius: 20, padding: 16, gap: 10 },
-  h: { color: C.text, fontSize: 17, fontWeight: '700', marginTop: 6 },
-  btn: { backgroundColor: C.violet, borderRadius: 27, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  card: { backgroundColor: C.card, borderRadius: 24, padding: 16, gap: 10 },
+  h: { color: C.text, fontSize: 19, marginTop: 8 },
+  btn: { backgroundColor: C.violet, borderRadius: 18, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   small: { minHeight: 44, paddingHorizontal: 14 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: C.chip, borderRadius: 22, minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
-  input: { backgroundColor: C.card, color: C.text, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, minHeight: 48, fontSize: 16 },
+  input: { backgroundColor: C.card, color: C.text, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, minHeight: 48, fontSize: 16 },
 });
 // Styles read the palette when built, so they are rebuilt when the theme changes.
 let s, built;

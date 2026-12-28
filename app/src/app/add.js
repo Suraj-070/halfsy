@@ -18,14 +18,14 @@ const text = (minor) => (minor / 100).toString();
 
 export default function Add() {
   const params = useLocalSearchParams();
-  const { api, t, home, lang, showAs, showUndo, enqueue } = useApp();
+  const { api, t, home, lang, showAs, enqueue, removeExpense } = useApp();
   const [rates, setRates] = useState(null);
   const [clientId] = useState(newId);
   const inset = useSafeAreaInsets();
   const [panel, setPanel] = useState(null); // null shows the keypad
   const [typing, setTyping] = useState(false);
   const [rooms, setRooms] = useState([]);
-  const [f, setF] = useState({ amount: '', title: '', category: 'food', currency: home, date: today(), repeat: 'never', room: params.room || null, splitType: 'none', rotate: false, turn: null });
+  const [f, setF] = useState({ amount: params.amount || '', title: params.title || '', category: params.category || 'food', currency: params.currency || home, date: today(), repeat: 'never', room: params.room || null, splitType: 'none', rotate: false, turn: null });
   const [people, setPeople] = useState([]); // sharing
   const [payers, setPayers] = useState([]);
   const [values, setValues] = useState({}); // custom amount or percent per member
@@ -103,6 +103,11 @@ export default function Add() {
     }
     setBusy(true); setError('');
     try {
+      // Simple new expenses appear straight away and are sent in the background.
+      if (!existing && !photo && f.repeat === 'never' && (!f.room || f.splitType === 'none' || (f.splitType === 'equal' && people.length))) {
+        await enqueue({ ...body, clientId });
+        tap(); return router.back();
+      }
       if (!existing && f.repeat !== 'never') await api('/bills', { body: { ...body, every: f.repeat, nextDue: body.date, rotate: f.rotate, turn: f.turn || undefined } });
       else {
         let e;
@@ -245,7 +250,7 @@ export default function Add() {
               </View>
               {existing?.history?.length > 0 && <T muted>{t('history')}</T>}
               {existing?.history?.map((h, i) => <T key={i} muted>{day(h.at)} · {h.by} · {h.action}</T>)}
-              {existing && !readOnly && <Btn small quiet title={t('delete')} onPress={() => api(`/expenses/${existing._id}`, { method: 'DELETE' }).then(() => { router.back(); showUndo(() => api(`/expenses/${existing._id}/restore`, { method: 'POST' })); }).catch((e) => setError(e.message))} />}
+              {existing && !readOnly && <Btn small quiet title={t('delete')} onPress={() => { removeExpense(existing); router.back(); }} />}
             </Card>
           )}
         </Animated.View>

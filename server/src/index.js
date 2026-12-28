@@ -14,5 +14,6 @@ mongoose.connect(MONGODB_URI).then(() => {
   update();
   cron.schedule('15 */6 * * *', update);
   cron.schedule('45 * * * *', () => purgeDeleted().catch((e) => console.warn('Cleanup failed:', e.message)));
-  createApp({ secret: JWT_SECRET }).listen(PORT, () => console.log(`Halfsy API on :${PORT}`));
+  const app = createApp({ secret: JWT_SECRET });
+  app.attachSync(app.listen(PORT, () => console.log(`Halfsy API on :${PORT}`)));
 });

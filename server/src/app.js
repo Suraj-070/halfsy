@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 const cloudinary = require('cloudinary').v2;
+const { createSync } = require('./sync');
 const { User, Room, Expense, Payment, Bill, Activity } = require('./models');
 const { notify } = require('./notify');
 const mail = require('./mail');
@@ -136,8 +137,11 @@ const announce = async (req, e) => {
 
 function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
   const app = express();
+  const sync = createSync(secret);
+  const origin = process.env.WEB_ORIGIN ? process.env.WEB_ORIGIN.split(',') : true;
+  app.attachSync = (server) => sync.attach(server, origin);
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0)); // set to 1 behind Render, Railway etc.
-  app.use(cors({ origin: process.env.WEB_ORIGIN ? process.env.WEB_ORIGIN.split(',') : true }));
+  app.use(cors({ origin }));
   app.use(express.json({ limit: '300kb' }));
   const profile = (u) => ({ id: u._id, name: u.name, email: u.email, currency: u.currency, budgets: u.budgets || {}, budgetCurrency: u.budgetCurrency || u.currency });
   const token = (u) => ({ token: jwt.sign({ id: u._id, v: u.tokenVersion || 0 }, secret, { expiresIn: '30d' }), user: profile(u) });
@@ -188,6 +192,8 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
       next();
     } catch { res.status(401).json({ error: 'Please sign in' }); }
   });
+
+  app.use('/api', sync.watch);
 
   const full = (u) => ({ ...profile(u), avatar: u.avatar || null });
   app.get('/api/me', async (req, res) => res.json(full(req.user)));

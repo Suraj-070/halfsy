@@ -1,31 +1,29 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useApp } from '../../lib/ctx';
+import { useApp, useLive } from '../../lib/ctx';
+import { Avatar } from '../../lib/avatar';
 import * as store from '../../lib/store';
 import { C } from '../../lib/theme';
 import { useMoney } from '../../lib/price';
 import { Btn, Card, Err, Field, H, Press, Screen, Skeleton, T, tap } from '../../lib/ui';
 
+const pill = (color) => ({ alignSelf: 'flex-start', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: `${color}1F` });
+
 export default function Rooms() {
-  const { api, t, version } = useApp();
+  const { api, t } = useApp();
   const money = useMoney();
-  const [rates, setRates] = useState(null);
-  const [rooms, setRooms] = useState(null);
+  const { data: [rooms, r], error: loadError } = useLive(['/rooms', '/rates']);
+  const rates = r?.rates;
   const [mode, setMode] = useState(null); // 'join' | 'create'
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [choose, setChoose] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => {
-    api('/rooms').then(setRooms).catch((e) => setError(e.message));
-    api('/rates').then((r) => setRates(r.rates)).catch(() => {});
-  }, [api, version]);
   useFocusEffect(useCallback(() => {
-    load();
     // Arrived from an invite link: open the join box with the code filled in.
     store.get('invite').then((c) => { if (c) { setMode('join'); setCode(c); store.set('invite', null); } });
-  }, [load]));
+  }, []));
   const open = (r) => { setMode(null); router.push({ pathname: '/room/[id]', params: { id: r._id } }); };
   const show = (m) => { setMode(mode === m ? null : m); setChoose(null); setError(''); };
   const create = async () => {
@@ -62,28 +60,32 @@ export default function Rooms() {
           ) : <Btn title={t('joinRoom')} onPress={() => join()} />}
         </Card>
       )}
-      <Err>{error}</Err>
+      <Err>{error || loadError}</Err>
 
       <H>{t('yourRooms')}</H>
       {!rooms && !error && <Skeleton />}
       {rooms?.length === 0 && <T muted>{t('noRooms')}</T>}
-      {rooms?.map((r, i) => (
-        <Press key={r._id} onPress={() => { tap(); open(r); }}>
-          <Card i={i}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.violet, alignItems: 'center', justifyContent: 'center' }}><T style={{ fontSize: 18, fontWeight: '700', color: '#fff' }}>{r.name.slice(0, 1).toUpperCase()}</T></View>
-              <View style={{ flex: 1 }}>
-                <T style={{ fontWeight: '700', fontSize: 17 }}>{r.name}</T>
-                <T muted>{r.members.filter((m) => !m.gone).map((m) => m.name).join(', ')}</T>
+      {rooms?.map((r, i) => {
+        const members = r.members.filter((m) => !m.gone);
+        const balances = Object.entries(r.balance || {});
+        return (
+          <Press key={r._id} onPress={() => { tap(); open(r); }}>
+            <Card i={i} style={{ padding: 20, gap: 14 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <T style={{ fontWeight: '700', fontSize: 22 }}>{r.name}</T>
+                  <T muted>{t('recent')}: {r.count}</T>
+                </View>
+                <View style={{ flexDirection: 'row', paddingLeft: 10 }}>
+                  {members.slice(0, 4).map((m) => <View key={m._id} style={{ marginLeft: -10, borderWidth: 2, borderColor: C.card, borderRadius: 22 }}><Avatar name={m.name} size={34} /></View>)}
+                </View>
               </View>
-              <T muted style={{ fontSize: 22 }}>›</T>
-            </View>
-            <T muted>{t('recent')}: {r.count}</T>
-            {Object.keys(r.balance).length === 0 && <T style={{ color: C.green }}>{t('allSettled')}</T>}
-            {Object.entries(r.balance).map(([c, v]) => <T key={c} style={{ color: v < 0 ? C.red : C.green, fontWeight: '600' }}>{t(v < 0 ? 'youOwe' : 'youreOwed')} {money(Math.abs(v), c, rates).filter(Boolean).join('  ·  ')}</T>)}
-          </Card>
-        </Press>
-      ))}
+              {!balances.length && <View style={pill(C.green)}><T style={{ color: C.green, fontWeight: '600' }}>{t('allSettled')}</T></View>}
+              {balances.map(([c, v]) => <View key={c} style={pill(v < 0 ? C.red : C.green)}><T style={{ color: v < 0 ? C.red : C.green, fontWeight: '600' }}>{t(v < 0 ? 'youOwe' : 'youreOwed')} {money(Math.abs(v), c, rates).filter(Boolean).join('  ')}</T></View>)}
+            </Card>
+          </Press>
+        );
+      })}
     </Screen>
   );
 }

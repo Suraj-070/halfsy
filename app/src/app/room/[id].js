@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react';
 import { Share, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useApp } from '../../lib/ctx';
-import { C } from '../../lib/theme';
+import { useApp, useLive } from '../../lib/ctx';
+import { Days, Waiting } from '../../lib/expense-row';
+import { C, SPLIT } from '../../lib/theme';
 import { BillCard } from '../../lib/bill';
 import { inviteLink, QR } from '../../lib/invite';
 import { Avatar } from '../../lib/avatar';
@@ -12,41 +13,40 @@ import { Price, useMoney } from '../../lib/price';
 import { convert, day, fmt, today } from '../../lib/money';
 import { Btn, Card, confirm, Err, Field, H, Icon, Press, Screen, Segmented, Skeleton, T, tap, useCountUp } from '../../lib/ui';
 
+const ink = { color: SPLIT.onRoom };
+
 export default function Room() {
   const { id } = useLocalSearchParams();
-  const { api, t, home, version } = useApp();
+  const { api, t, home, version, pending, hidden, peek } = useApp();
   const money = useMoney();
-  const [data, setData] = useState(null);
+  const { data: [detail, r, allBills], error: loadError, reload } = useLive([`/rooms/${id}`, '/rates', '/bills', '/expenses']);
+  const data = detail ? { ...detail, bills: (allBills || []).filter((x) => x.room === id) } : null;
+  const rates = r?.rates;
   const [tab, setTab] = useState('overview');
   const [media, setMedia] = useState(null);
   const [viewing, setViewing] = useState(null);
   const { width } = useWindowDimensions();
-  const [rates, setRates] = useState(null);
   const [name, setName] = useState('');
   const [showQr, setShowQr] = useState(false);
   const [managing, setManaging] = useState(false);
   const [roomName, setRoomName] = useState('');
   const [sent, setSent] = useState('');
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    try { const [d, r, b] = await Promise.all([api(`/rooms/${id}`), api('/rates'), api('/bills')]); setData({ ...d, bills: b.filter((x) => x.room === id) }); setRates(r.rates); } catch (e) { setError(e.message); }
-  }, [api, id, version]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
   // Photo links expire after a few minutes, so they are fetched each time the tab is opened.
   useFocusEffect(useCallback(() => {
     if (tab === 'media') api(`/rooms/${id}/media`).then(setMedia).catch((e) => setError(e.message));
   }, [tab, api, id, version]));
-  const run = async (fn) => { try { await fn(); tap(); setError(''); await load(); } catch (e) { setError(e.message); } };
+  const run = async (fn) => { try { await fn(); tap(); setError(''); await reload(); } catch (e) { setError(e.message); } };
   const month = today().slice(0, 7);
   let total = 0, mine = 0, missing = false;
-  for (const e of data?.expenses.filter((x) => day(x.date).startsWith(month)) || []) {
+  for (const e of data?.expenses.filter((x) => !hidden.includes(x._id) && day(x.date).startsWith(month)) || []) {
     const conv = (v) => convert(v, e.currency, home, e.rates || rates);
     const all = conv(e.amount), part = conv(e.shares.find((x) => x.member === data.me)?.amount || 0);
     if (all === null) { missing = true; continue; }
     total += all; mine += part;
   }
   const shownTotal = useCountUp(total);
-  if (!data) return <Screen top={false}><Err>{error}</Err>{!error && <Skeleton rows={4} />}</Screen>;
+  if (!data) return <Screen top={false}><Err>{loadError}</Err>{!loadError && <Skeleton rows={4} />}</Screen>;
 
   const { room, me, expenses, payments, settlements, bills } = data;
   const members = room.members.filter((m) => !m.gone);
@@ -59,25 +59,35 @@ export default function Room() {
     if (x.to === me) net[x.currency] = (net[x.currency] || 0) + x.amount;
   }
 
+  // The room endpoint does not say which expenses are yours; the full list does.
+  const own = new Set((peek('/expenses') || []).filter((e) => e.mine).map((e) => e._id));
+  const isMine = (e) => own.has(e._id);
   const openPhoto = (index) => setViewing(index);
   const photos = media?.map((m) => ({ ...m, id: m._id, title: `${m.title} · ${both(m.amount, m.currency, m.rates || rates)}`, sub: `${m.paidBy.map((p) => who(p.member)).join(', ')} ${t('paid')} · ${day(m.date)}` }));
   const tile = (Math.min(width, 560) - 32 - 8) / 3;
 
   return (
     <Screen top={false} footer={(tab === 'overview' || tab === 'expenses' || tab === 'media') && <Btn title={`+ ${t('add')}`} onPress={() => router.push({ pathname: '/add', params: { room: id } })} />}>
-      <T style={{ fontSize: 30, fontWeight: '700' }}>{room.name}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1 }}><T style={{ fontSize: 32, fontWeight: '700' }}>{room.name}</T></View>
+        <View style={{ flexDirection: 'row', paddingLeft: 10 }}>
+          {members.slice(0, 4).map((m) => <View key={m._id} style={{ marginLeft: -10, borderWidth: 2, borderColor: C.bg, borderRadius: 22 }}><Avatar name={m.name} uri={data.avatars?.[m._id]} size={36} /></View>)}
+        </View>
+      </View>
       <Segmented options={['overview', 'expenses', 'media', 'members']} value={tab} onChange={setTab} label={(o) => t(o === 'expenses' ? 'recent' : o)} />
-      <Err>{error}</Err>
+      <Err>{error || loadError}</Err>
+      {pending.filter((p) => p.room === id).map((p) => <Waiting key={p.clientId} item={p} rates={rates} />)}
 
       {tab === 'overview' && (<>
-      <Card style={{ backgroundColor: C.hero }}>
-        <T muted>{t('monthTotal')}</T>
-        <T style={{ fontSize: 36, fontWeight: '700' }}>{fmt(shownTotal, home)}</T>
-        {missing && <T muted>{t('noRates')}</T>}
-        <T>{t('myPart')}: {fmt(mine, home)}</T>
-        {Object.keys(net).length === 0 && <T style={{ color: C.green }}>{t('allSettled')}</T>}
-        {Object.entries(net).map(([c, v]) => <T key={c} style={{ color: v < 0 ? C.red : C.green, fontWeight: '600' }}>{t(v < 0 ? 'youOwe' : 'youreOwed')} {both(Math.abs(v), c)}</T>)}
-        <T muted>{t('members')}: {members.length}   {t('recent')}: {expenses.length}</T>
+      <Card style={{ backgroundColor: SPLIT.room, borderRadius: 36, padding: 22, gap: 6 }}>
+        <T style={ink}>{t('monthTotal')}</T>
+        <T style={[ink, { fontSize: 42, fontWeight: '700' }]}>{fmt(shownTotal, home)}</T>
+        {missing && <T style={ink}>{t('noRates')}</T>}
+        <T style={ink}>{t('myPart')}: {fmt(mine, home)}</T>
+        <View style={{ backgroundColor: '#062B1F', borderRadius: 18, padding: 12, gap: 4, marginTop: 6 }}>
+          {Object.keys(net).length === 0 && <T style={{ color: SPLIT.room, fontWeight: '600' }}>{t('allSettled')}</T>}
+          {Object.entries(net).map(([c, v]) => <T key={c} style={{ color: v < 0 ? '#FFB3BA' : SPLIT.room, fontWeight: '600' }}>{t(v < 0 ? 'youOwe' : 'youreOwed')} {both(Math.abs(v), c)}</T>)}
+        </View>
       </Card>
       {bills.length > 0 && <H>{t('due')}</H>}
       {bills.map((b, i) => <BillCard key={b._id} i={i} bill={b} rates={rates} run={run} />)}
@@ -110,14 +120,7 @@ export default function Room() {
 
       {tab === 'expenses' && (<>
       {!expenses.length && <T muted>{t('noExpenses')}</T>}
-      {expenses.map((e, i) => (
-        <Press key={e._id} onPress={() => router.push({ pathname: '/add', params: { id: e._id } })}>
-          <Card i={i} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View><T style={{ fontWeight: '600' }}>{e.title}</T><T muted>{day(e.date)} · {e.paidBy.map((p) => who(p.member)).join(', ')} {t('paid')}</T></View>
-            <Price amount={e.amount} currency={e.currency} rates={e.rates || rates} />
-          </Card>
-        </Press>
-      ))}
+      <Days list={expenses.map((e) => ({ ...e, mine: isMine(e) }))} rates={rates} amount={(e) => e.amount} sub={(e) => `${e.paidBy.map((p) => who(p.member)).join(', ')} ${t('paid')}`} />
       </>)}
 
       {tab === 'media' && (<>

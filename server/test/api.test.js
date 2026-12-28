@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Rate } = require('./memory-db');
 const { createApp } = require('../src/app');
+const { io } = require('socket.io-client');
 
 test('two members: share, settle, lock, bills and privacy', async (t) => {
   await Rate.create({ key: 'USD', rates: { USD: 1, AUD: 1.5, NPR: 135, INR: 85 }, fetchedAt: new Date() });
@@ -189,4 +190,26 @@ test('room media lists only that room\'s photos, to members only', async (t) => 
   assert.match(media[0].thumb, /halfsy%2Fthumbs%2Fx/);
   assert.equal(media[0].key, 'halfsy/x');
   assert.equal((await call('GET', `/rooms/${room._id}/media`, b)).status, 404);
+});
+
+test('a change in a room reaches the other member live, and strangers hear nothing', async () => {
+  const server = createApp({ secret: 's'.repeat(40), limit: 100 });
+  const http = server.listen(0);
+  server.attachSync(http);
+  const base = `http://127.0.0.1:${http.address().port}`;
+  const call = async (path, body, token) => (await fetch(`${base}/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })).json();
+  const join = (name) => call('/auth/register', { name, email: `${name}@live.test`, password: 'test-password-1' });
+  const [a, b, c] = [await join('ann'), await join('ben'), await join('cat')];
+  const room = await call('/rooms', { name: 'Live' }, a.token);
+  await call('/rooms/join', { code: room.code }, b.token);
+  const open = (token) => new Promise((ok, no) => { const s = io(base, { auth: { token }, transports: ['websocket'] }); s.once('connect', () => ok(s)); s.once('connect_error', no); });
+  await assert.rejects(open('nonsense'));
+  const [sb, sc] = [await open(b.token), await open(c.token)];
+  let heardByStranger = 0; sc.on('changed', () => { heardByStranger += 1; });
+  const heard = new Promise((ok) => sb.once('changed', ok));
+  await call('/expenses', { title: 'Milk', amount: 300, currency: 'AUD', room: room._id }, a.token);
+  await heard;
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(heardByStranger, 0);
+  sb.close(); sc.close(); http.closeAllConnections(); http.close();
 });

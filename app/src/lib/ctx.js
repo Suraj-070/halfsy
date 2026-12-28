@@ -1,15 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Platform, Pressable, Text, useColorScheme, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { io } from 'socket.io-client';
+import { useFocusEffect } from 'expo-router';
 import { getLocales } from 'expo-localization';
 import * as LocalAuth from 'expo-local-authentication';
 import * as store from './store';
 import * as off from './offline';
 import { C, setPalette } from './theme';
 import { dict } from './i18n';
-import { Btn, Logo, restyle } from './ui';
+import { Btn, Logo, restyle, setFontLang, T, tap } from './ui';
 
-const BASE = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000') + '/api';
+const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+const BASE = HOST + '/api';
+// Saved data read at start-up, so the first screen appears without waiting for the server.
+const WARM = ['/expenses', '/bills', '/rates', '/rooms', '/activity'];
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 // The photo is too big for secure storage, so it is never kept in the session.
@@ -29,13 +34,20 @@ export function AppProvider({ children }) {
   const [pending, setPending] = useState([]);
   const [version, setVersion] = useState(0); // bumps so open screens reload
   const [toast, setToast] = useState(null);
+  const [hidden, setHidden] = useState([]); // deleted here, before the server has answered
+  const memory = useRef({});
+  const asked = useRef({});
   const system = useColorScheme();
   const scheme = themeMode === 'system' ? (system === 'light' ? 'light' : 'dark') : themeMode;
-  setPalette(scheme); restyle(scheme);
+  setPalette(scheme); restyle(scheme); setFontLang(lang);
 
   useEffect(() => {
     Promise.all(['session', 'lang', 'theme', 'lock', 'welcomed', 'showAs'].map((k) => store.get(k)))
-      .then(([s, l, th, lk, w, sa]) => {
+      .then(async ([s, l, th, lk, w, sa]) => {
+        if (s) {
+          const { id } = JSON.parse(s).user;
+          await Promise.all(WARM.map(async (p) => { const v = await off.cached(id, p); if (v) memory.current[id + p] = v; }));
+        }
         if (sa) setShowAsState(sa);
         if (s) setSession(JSON.parse(s));
         if (l) setLangState(l);
@@ -49,7 +61,7 @@ export function AppProvider({ children }) {
 
   const save = useCallback((s) => {
     setSession((old) => {
-      if (old && !s) { off.clearCache(old.user.id); setLocked(false); setPending([]); }
+      if (old && !s) { off.clearCache(old.user.id); memory.current = {}; setLocked(false); setPending([]); setHidden([]); }
       return slim(s);
     });
     store.set('session', s ? JSON.stringify(slim(s)) : null);
@@ -59,6 +71,8 @@ export function AppProvider({ children }) {
   const api = useCallback(async (path, { method = 'GET', body, form } = {}) => {
     const verb = body || form ? (method === 'GET' ? 'POST' : method) : method;
     let res;
+    const slot = userId + path;
+    const turn = verb === 'GET' ? (asked.current[slot] = (asked.current[slot] || 0) + 1) : 0;
     try {
       res = await fetch(BASE + path, {
         method: verb,
@@ -74,25 +88,27 @@ export function AppProvider({ children }) {
     setOffline(false);
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && session) save(null);
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-    if (verb === 'GET' && userId) off.cache(userId, path, data);
+    if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });
+    // A slow, older answer must not replace a newer one.
+    if (verb === 'GET' && userId && turn === asked.current[slot]) { memory.current[slot] = data; off.cache(userId, path, data); }
     return data;
   }, [session, save]);
 
-  // Expenses added without a connection are sent later, oldest first.
+  // New expenses show at once and are sent in the background, oldest first.
   const syncing = useRef(false);
   const flush = useCallback(async () => {
     if (!userId || syncing.current) return;
     syncing.current = true;
     try {
       let sent = 0;
-      for (const item of await off.queued(userId)) {
+      for (let item = (await off.queued(userId))[0]; item; item = (await off.queued(userId))[0]) {
         try { await api('/expenses', { body: item }); sent += 1; } catch (e) {
-          if (e.offline) break;
-          setToast({ error: `${item.title}: ${e.message}`, key: Date.now() }); // refused by the server, so drop it
+          // Only an outright refusal drops it; anything temporary is tried again later.
+          if (!(e.status >= 400 && e.status < 500) || e.status === 401 || e.status === 429) break;
+          setToast({ error: `${item.title}: ${e.message}`, key: Date.now() });
         }
-        const rest = (await off.queued(userId)).filter((x) => x.clientId !== item.clientId);
-        await off.setQueue(userId, rest); setPending(rest);
+        const { clientId } = item;
+        setPending(await off.editQueue(userId, (list) => list.filter((x) => x.clientId !== clientId)));
       }
       if (sent) setVersion((v) => v + 1);
     } finally { syncing.current = false; }
@@ -100,9 +116,32 @@ export function AppProvider({ children }) {
   useEffect(() => { if (userId) off.queued(userId).then((q) => { setPending(q); flush(); }); }, [userId]);
   useEffect(() => { if (!pending.length) return; const id = setInterval(flush, 15000); return () => clearInterval(id); }, [pending.length, flush]);
   const enqueue = async (item) => {
-    const list = [...(await off.queued(userId)), item];
-    await off.setQueue(userId, list); setPending(list);
-    setToast({ error: t('savedOffline'), key: Date.now() });
+    setPending(await off.editQueue(userId, (list) => [...list, item]));
+    flush();
+  };
+
+  // Live updates: a ping from the server makes open screens fetch again.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    if (!session?.token) return;
+    let timer, connected = false;
+    const bump = () => { clearTimeout(timer); timer = setTimeout(() => setVersion((v) => v + 1), 120); };
+    const socket = io(HOST, { auth: { token: session.token }, transports: ['websocket'] });
+    socket.on('changed', bump);
+    // After a dropped connection, catch up on anything missed.
+    socket.on('connect', () => { if (connected) bump(); connected = true; flushRef.current(); });
+    return () => { clearTimeout(timer); socket.close(); };
+  }, [session?.token]);
+
+  const removeExpense = async (e) => {
+    const back = () => setHidden((h) => h.filter((x) => x !== e._id));
+    setHidden((h) => [...h, e._id]); tap();
+    try {
+      await api(`/expenses/${e._id}`, { method: 'DELETE' });
+      setToast({ key: Date.now(), undo: async () => { await api(`/expenses/${e._id}/restore`, { method: 'POST' }); back(); } });
+      setVersion((v) => v + 1);
+    } catch (x) { back(); setToast({ error: x.message, key: Date.now() }); }
   };
 
   // Ask again for Face ID or fingerprint after 30 seconds away.
@@ -113,6 +152,7 @@ export function AppProvider({ children }) {
       if (state === 'active') {
         if (lockOn && away.current && Date.now() - away.current > 30000) setLocked(true);
         away.current = 0;
+        setVersion((v) => v + 1);
         flush();
       }
     });
@@ -131,7 +171,8 @@ export function AppProvider({ children }) {
   };
 
   const value = {
-    ready, session, api, save, lang, t, showUndo, version, scheme, offline, pending, enqueue, welcomed, themeMode, lockOn, showAs,
+    ready, session, api, save, hidden, removeExpense,
+    peek: (path) => memory.current[userId + path], lang, t, showUndo, version, scheme, offline, pending, enqueue, welcomed, themeMode, lockOn, showAs,
     setShowAs: (v) => { setShowAsState(v); store.set('showAs', v); },
     setLang: (l) => { setLangState(l); store.set('lang', l); },
     setTheme: (m) => { setThemeState(m); store.set('theme', m); },
@@ -145,7 +186,7 @@ export function AppProvider({ children }) {
       {toast && (
         <Animated.View key={toast.key} entering={FadeInDown} exiting={FadeOutDown} style={{ position: 'absolute', left: 16, right: 16, bottom: 90, alignItems: 'center' }}>
           <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: C.chip, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 8, minHeight: 52 }}>
-            <Text style={{ color: C.text, fontSize: 15, flexShrink: 1 }}>{toast.error || t('deleted')}</Text>
+            <T style={{ flexShrink: 1 }}>{toast.error || t('deleted')}</T>
             {toast.undo && <Pressable accessibilityRole="button" onPress={runUndo} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: C.mint, fontWeight: '700', fontSize: 15 }}>{t('undo')}</Text></Pressable>}
           </View>
         </Animated.View>
@@ -162,4 +203,18 @@ export function AppProvider({ children }) {
       </Modal>
     </Ctx.Provider>
   );
+}
+
+// Shows what is already known straight away, then refreshes on focus and on every live update.
+export function useLive(paths) {
+  const { api, peek, version } = useApp();
+  const [error, setError] = useState('');
+  const [, redraw] = useState(0);
+  const key = paths.join(' ');
+  const reload = useCallback(async () => {
+    try { await Promise.all(paths.map((p) => api(p))); setError(''); } catch (e) { setError(e.message); }
+    redraw((n) => n + 1);
+  }, [api, key, version]);
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  return { data: paths.map((p) => peek(p)), error, setError, reload };
 }
