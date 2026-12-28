@@ -12,6 +12,7 @@ exports.User = model('User', new Schema({
   currency: { ...currency, default: 'AUD' },
   budgets: { type: Object, default: {} }, // minor units per category plus "total", in budgetCurrency
   budgetCurrency: String,
+  categories: [String], // the person's own expense categories
   avatar: String, // small JPEG data URL, resized by the app
   pushTokens: [String],
   resetHash: String,
@@ -36,6 +37,7 @@ exports.Expense = model('Expense', new Schema({
   currency,
   date: { type: Date, default: Date.now },
   splitType: { type: String, enum: ['none', 'equal', 'custom', 'percent'], default: 'equal' },
+  note: { type: String, maxlength: 500 },
   paidBy: part,
   shares: part,
   rates: { type: Object }, // USD-based snapshot, so past totals do not move

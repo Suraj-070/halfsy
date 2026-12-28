@@ -10,7 +10,7 @@ import * as store from './store';
 import * as off from './offline';
 import { C, setPalette } from './theme';
 import { dict } from './i18n';
-import { Btn, Logo, restyle, setFontLang, setTextScale, T, tap } from './ui';
+import { Btn, Logo, restyle, setTextScale, T, tap } from './ui';
 
 const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
 const BASE = HOST + '/api';
@@ -42,7 +42,7 @@ export function AppProvider({ children }) {
   const asked = useRef({});
   const system = useColorScheme();
   const scheme = themeMode === 'system' ? (system === 'light' ? 'light' : 'dark') : themeMode;
-  setPalette(scheme); restyle(scheme); setFontLang(lang); setTextScale(simple ? 1.2 : 1);
+  setPalette(scheme); restyle(scheme); setTextScale(simple ? 1.2 : 1);
 
   useEffect(() => {
     Promise.all(['session', 'lang', 'theme', 'lock', 'welcomed', 'showAs'].map((k) => store.get(k)))
@@ -135,6 +135,14 @@ export function AppProvider({ children }) {
     const timer = setTimeout(() => api('/bills').then((bills) => syncReminders(bills, t('reminder'), t('overdue'), remind)).catch(() => {}), 800);
     return () => clearTimeout(timer);
   }, [userId, ready, version, remind, lang]);
+
+  // Categories and budgets may have been changed on another device.
+  useEffect(() => {
+    if (!userId || !ready) return;
+    api('/me').then(({ avatar, ...user }) => {
+      if (user.id === session.user.id && JSON.stringify(user) !== JSON.stringify(session.user)) save({ ...session, user });
+    }).catch(() => {});
+  }, [userId, ready, version]);
 
   // Live updates: a ping from the server makes open screens fetch again.
   const flushRef = useRef(flush);

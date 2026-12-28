@@ -245,4 +245,12 @@ test('recurring edits, shopping list and comments', async (t) => {
   assert.equal((await call('POST', `/expenses/${e._id}/comments`, a, { text: 'What was this?' })).status, 201);
   const seen = (await call('GET', '/expenses', s)).body.find((y) => y._id === e._id);
   assert.equal(seen.comments[0].text, 'What was this?');
+
+  assert.deepEqual((await call('PATCH', '/me', s, { categories: ['Gym', ' Phone '] })).body.categories, ['Gym', 'Phone']);
+  assert.equal((await call('PATCH', '/me', s, { categories: ['Gym', 'gym'] })).status, 400);
+  assert.equal((await call('PATCH', '/me', s, { categories: ['Food'] })).status, 400);
+  const gym = (await call('POST', '/expenses', s, { title: 'Pass', amount: 900, currency: 'AUD', category: 'Gym', note: 'Monthly pass' })).body;
+  assert.equal(gym.note, 'Monthly pass');
+  const kept = (await call('PUT', `/expenses/${gym._id}`, s, { title: 'Pass', amount: 950, currency: 'AUD', category: 'Gym' })).body;
+  assert.equal(kept.note, 'Monthly pass');
 });

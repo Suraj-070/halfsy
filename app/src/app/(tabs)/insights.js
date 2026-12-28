@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { catColor, catName } from '../../lib/category';
 import { MONTHS } from '../../lib/calendar';
 import { useApp, useLive } from '../../lib/ctx';
 import { C, CATS } from '../../lib/theme';
@@ -18,14 +18,6 @@ export default function Insights() {
   const [error, setError] = useState('');
   const { data: [expenses, r], error: loadError } = useLive(['/expenses', '/rates']);
   const data = expenses ? { expenses: personal(expenses), rates: r?.rates } : null;
-  // Budgets may have been changed on another device.
-  useFocusEffect(useCallback(() => {
-    api('/me').then((user) => {
-      const { avatar, ...me } = user;
-      if (JSON.stringify(me) !== JSON.stringify(session.user)) save({ ...session, user: me });
-    }).catch(() => {});
-  }, [api, version]));
-
   if (!data) return <Screen><H>{t('insights')}</H><Err>{loadError}</Err>{!loadError && <Skeleton />}</Screen>;
 
   const months = lastMonths(6), all = byMonth(data.expenses, home, data.rates);
@@ -73,8 +65,8 @@ export default function Insights() {
           <T muted>{t('byCategory')}</T>
           {Object.entries(now.cats).sort((a, b) => b[1] - a[1]).map(([cat, v]) => (
             <View key={cat} style={{ gap: 4 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T>{t(cat)}</T><T>{fmt(v, home)} · {Math.round((v / now.total) * 100)}%</T></View>
-              <Bar part={v / now.total} color={C.cats[cat] || C.cats.other} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T>{catName(cat, t)}</T><T>{fmt(v, home)} · {Math.round((v / now.total) * 100)}%</T></View>
+              <Bar part={v / now.total} color={catColor(cat)} />
             </View>
           ))}
         </Card>

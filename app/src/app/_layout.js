@@ -1,6 +1,5 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Outfit_400Regular, Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold, useFonts } from '@expo-google-fonts/outfit';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProvider, useApp } from '../lib/ctx';
 import { C } from '../lib/theme';
@@ -8,8 +7,7 @@ import { face } from '../lib/ui';
 
 function Nav() {
   const { ready, session, t, scheme, welcomed, simple } = useApp();
-  const [fonts, fontError] = useFonts({ Outfit_400Regular, Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold });
-  if (!ready || (!fonts && !fontError)) return null;
+  if (!ready) return null;
   return (
     <>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />

@@ -64,6 +64,10 @@ background. The app also opens from the last saved data while the server is waki
 - Room expenses have comments (open the expense, then Comments).
 - Settings > Preferences > Simple mode: bigger text, fewer things on the home screen.
 
+## Your own categories and notes
+Tap New at the end of the category row while adding; remove them in Preferences. The Note button
+adds up to 500 characters, visible to room members on shared expenses.
+
 ## Not built yet
 Web or email reminders, email verification at sign-up, a privacy policy page.
 

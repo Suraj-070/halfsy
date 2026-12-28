@@ -6,12 +6,13 @@ import { useApp } from './ctx';
 import { C } from './theme';
 import { day } from './money';
 import { niceDate } from './calendar';
+import { catColor, catIcon, catName } from './category';
 import { Price } from './price';
 import { Btn, Icon, Press, T } from './ui';
 
 export const CatTile = ({ name, size = 46 }) => (
-  <View style={{ width: size, height: size, borderRadius: size * 0.36, alignItems: 'center', justifyContent: 'center', backgroundColor: `${C.cats[name] || C.cats.other}24` }}>
-    <Icon name={name} size={size * 0.46} color={C.cats[name] || C.cats.other} />
+  <View style={{ width: size, height: size, borderRadius: size * 0.36, alignItems: 'center', justifyContent: 'center', backgroundColor: `${catColor(name)}24` }}>
+    <Icon name={catIcon(name)} size={size * 0.46} color={catColor(name)} />
   </View>
 );
 
@@ -30,7 +31,7 @@ function Line({ e, rates, sub, amount }) {
         <CatTile name={e.category} />
         <View style={{ flex: 1 }}>
           <T style={{ fontWeight: '600', fontSize: 16 }}>{e.title}</T>
-          <T muted>{sub ? sub(e) : t(e.category)}{e.image?.publicId ? '  📎' : ''}{e.comments?.length ? `  💬 ${e.comments.length}` : ''}</T>
+          <T muted>{sub ? sub(e) : catName(e.category, t)}{e.image?.publicId ? '  📎' : ''}{e.note ? '  📝' : ''}{e.comments?.length ? `  💬 ${e.comments.length}` : ''}</T>
         </View>
         <Price amount={amount ? amount(e) : e.myShare} currency={e.currency} rates={e.rates || rates} />
       </Press>

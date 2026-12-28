@@ -7,6 +7,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { unlockPrompt, useApp } from '../lib/ctx';
+import { CatTile } from '../lib/expense-row';
 import { Avatar } from '../lib/avatar';
 import { C, CURRENCIES } from '../lib/theme';
 import { day } from '../lib/money';
@@ -51,8 +52,8 @@ export default function Settings() {
   };
   const exportCsv = async () => {
     try {
-      const rows = [['date', 'title', 'category', 'currency', 'total', 'your_share', 'type']];
-      for (const e of await api('/expenses')) rows.push([day(e.date), e.title, e.category, e.currency, (e.amount / 100).toFixed(2), (e.myShare / 100).toFixed(2), e.room ? 'room' : 'personal']);
+      const rows = [['date', 'title', 'category', 'currency', 'total', 'your_share', 'type', 'note']];
+      for (const e of await api('/expenses')) rows.push([day(e.date), e.title, e.category, e.currency, (e.amount / 100).toFixed(2), (e.myShare / 100).toFixed(2), e.room ? 'room' : 'personal', e.note || '']);
       const csv = rows.map((r) => r.map(cell).join(',')).join('\n');
       if (Platform.OS === 'web') {
         const a = document.createElement('a');
@@ -100,6 +101,18 @@ export default function Settings() {
         <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1 }}><T style={{ fontWeight: '600' }}>{t('appLock')}</T><T muted>{t('appLockHelp')}</T></View>
           <Switch accessibilityLabel={t('appLock')} value={lockOn} onValueChange={toggleLock} trackColor={{ true: C.violet, false: C.chip }} thumbColor="#fff" />
+        </Card>
+      )}
+      {session.user.categories?.length > 0 && (
+        <Card>
+          <T muted>{t('myCategories')}</T>
+          {session.user.categories.map((name) => (
+            <View key={name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <CatTile name={name} size={38} />
+              <View style={{ flex: 1 }}><T style={{ fontWeight: '600' }}>{name}</T></View>
+              <Btn small quiet title={t('remove')} onPress={() => confirm(`${t('remove')} ${name}?`, () => attempt(async () => keep(await api('/me', { method: 'PATCH', body: { categories: session.user.categories.filter((x) => x !== name) } }))))} />
+            </View>
+          ))}
         </Card>
       )}
       <Card><T muted>{t('homeCurrency')}</T><Chips options={CURRENCIES} value={home} onChange={setCurrency} /></Card>

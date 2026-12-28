@@ -93,6 +93,8 @@ async function expenseFields(req) {
     title: str(b.title, 'Title'), category: typeof b.category === 'string' ? b.category : 'other',
     amount: amountOf(b.amount), currency: currencyOf(b.currency), date: dateOf(b.date),
     room: null, paidBy: [], shares: [], splitType: 'equal',
+    // Left alone when not sent, so an older app cannot wipe it.
+    ...(typeof b.note === 'string' && { note: b.note.trim().slice(0, 500) }),
   };
   if (!b.room) return out;
   const room = await myRoom(req, b.room);
@@ -143,7 +145,7 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0)); // set to 1 behind Render, Railway etc.
   app.use(cors({ origin }));
   app.use(express.json({ limit: '300kb' }));
-  const profile = (u) => ({ id: u._id, name: u.name, email: u.email, currency: u.currency, budgets: u.budgets || {}, budgetCurrency: u.budgetCurrency || u.currency });
+  const profile = (u) => ({ id: u._id, name: u.name, email: u.email, currency: u.currency, budgets: u.budgets || {}, categories: [...(u.categories || [])], budgetCurrency: u.budgetCurrency || u.currency });
   const token = (u) => ({ token: jwt.sign({ id: u._id, v: u.tokenVersion || 0 }, secret, { expiresIn: '30d' }), user: profile(u) });
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit });
   const passwordOk = (p) => { if (typeof p !== 'string' || p.length < 8) throw bad('Password needs at least 8 characters'); return p; };
@@ -228,6 +230,18 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
       }
     }
     if (req.body.currency) req.user.currency = currencyOf(req.body.currency);
+    if (req.body.categories !== undefined) {
+      const list = req.body.categories;
+      const names = Array.isArray(list) ? list.map((x) => str(x, 'Category name')) : null;
+      const taken = new Set([...CATEGORIES, 'rooms', 'calendar']);
+      if (!names || names.length > 20) throw bad('You can have up to 20 of your own categories');
+      for (const name of names) {
+        if (name.length > 24) throw bad('Keep category names under 25 letters');
+        if (taken.has(name.toLowerCase())) throw bad(`${name} already exists`);
+        taken.add(name.toLowerCase());
+      }
+      req.user.categories = names;
+    }
     if (req.body.budgets) {
       const entries = Object.entries(req.body.budgets).filter(([, v]) => v);
       if (entries.some(([k, v]) => !CATEGORIES.includes(k) || !M.isAmount(v))) throw bad('Bad budget');

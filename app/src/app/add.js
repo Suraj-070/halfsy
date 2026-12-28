@@ -8,6 +8,7 @@ import { File } from 'expo-file-system';
 import { useApp } from '../lib/ctx';
 import { newId } from '../lib/offline';
 import { C, CATS, CURRENCIES } from '../lib/theme';
+import { catIcon, catName } from '../lib/category';
 import { convert, day, fmt, toMinor, today } from '../lib/money';
 import { Btn, Card, Chips, confirm, Err, Field, Icon, Press, T, tap } from '../lib/ui';
 import { Calendar, niceDate, shiftDay } from '../lib/calendar';
@@ -18,14 +19,15 @@ const text = (minor) => (minor / 100).toString();
 
 export default function Add() {
   const params = useLocalSearchParams();
-  const { api, t, home, lang, showAs, enqueue, removeExpense } = useApp();
+  const { api, t, home, lang, showAs, enqueue, removeExpense, session, save } = useApp();
+  const [newCategory, setNewCategory] = useState(null); // text while a new category is being typed
   const [rates, setRates] = useState(null);
   const [clientId] = useState(newId);
   const inset = useSafeAreaInsets();
   const [panel, setPanel] = useState(null); // null shows the keypad
   const [typing, setTyping] = useState(false);
   const [rooms, setRooms] = useState([]);
-  const [f, setF] = useState({ amount: params.amount || '', title: params.title || '', category: params.category || 'food', currency: params.currency || home, date: today(), repeat: params.repeat || 'never', room: params.room || null, splitType: params.split || 'none', rotate: false, turn: null });
+  const [f, setF] = useState({ amount: params.amount || '', title: params.title || '', category: params.category || 'food', note: '', currency: params.currency || home, date: today(), repeat: params.repeat || 'never', room: params.room || null, splitType: params.split || 'none', rotate: false, turn: null });
   const [people, setPeople] = useState([]); // sharing
   const [payers, setPayers] = useState([]);
   const [values, setValues] = useState({}); // custom amount or percent per member
@@ -40,6 +42,22 @@ export default function Add() {
   const readOnly = existing && !existing.mine;
   const typed = toMinor(f.amount);
   const estimate = showAs !== 'posted' && f.currency !== home && typed > 0 ? convert(typed, f.currency, home, existing?.rates || rates) : null;
+
+  const own = session.user.categories || [];
+  // Includes the one already on this expense, which may be a room member's own.
+  const categories = [...new Set([...CATS, ...own, f.category])];
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (!name) return setNewCategory(null);
+    const same = categories.find((c) => c.toLowerCase() === name.toLowerCase() || catName(c, t).toLowerCase() === name.toLowerCase());
+    try {
+      if (!same) {
+        const { avatar, ...user } = await api('/me', { method: 'PATCH', body: { categories: [...own, name] } });
+        save({ ...session, user });
+      }
+      set('category', same || name); setNewCategory(null); setError(''); tap();
+    } catch (e) { setError(e.message); }
+  };
 
   const pickRoom = (id, list = rooms) => {
     set('room', id);
@@ -57,7 +75,7 @@ export default function Add() {
         const e = (await api('/expenses')).find((x) => x._id === params.id);
         if (!e) return setError('Not found');
         setExisting(e);
-        setF((x) => ({ ...x, amount: text(e.amount), title: e.title, category: e.category, currency: e.currency, date: day(e.date), room: e.room, splitType: e.splitType === 'percent' ? 'custom' : e.splitType }));
+        setF((x) => ({ ...x, amount: text(e.amount), title: e.title, note: e.note || '', category: e.category, currency: e.currency, date: day(e.date), room: e.room, splitType: e.splitType === 'percent' ? 'custom' : e.splitType }));
         setPeople(e.splitType === 'none' ? list.find((r) => r._id === e.room)?.members.filter((m) => !m.gone).map((m) => m._id) || [] : e.shares.map((s) => s.member)); setValues(Object.fromEntries(e.shares.map((s) => [s.member, text(s.amount)])));
         setPayers(e.paidBy.map((s) => s.member)); setPaid(Object.fromEntries(e.paidBy.map((s) => [s.member, text(s.amount)])));
       } catch (e) { setError(e.message); }
@@ -94,7 +112,7 @@ export default function Add() {
   const submit = async () => {
     const amount = toMinor(f.amount);
     if (!(amount > 0)) return setError('Enter an amount');
-    const body = { title: f.title.trim() || t(f.category), category: f.category, amount, currency: f.currency, date: `${f.date}T12:00:00Z`, room: f.room };
+    const body = { note: f.note.trim(), title: f.title.trim() || catName(f.category, t), category: f.category, amount, currency: f.currency, date: `${f.date}T12:00:00Z`, room: f.room };
     if (f.room) {
       body.splitType = f.splitType;
       if (f.splitType !== 'none') body.people = people.map((member) => ({ member, ...(f.splitType === 'custom' && { amount: toMinor(values[member] || '0') }), ...(f.splitType === 'percent' && { percent: Number(values[member] || 0) }) }));
@@ -152,13 +170,27 @@ export default function Add() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {CATS.map((c) => (
+          {categories.map((c) => (
             <Press key={c} disabled={readOnly} accessibilityState={{ selected: f.category === c }} onPress={() => { tap(); set('category', c); }}
               style={{ width: 68, minHeight: 60, gap: 4, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: f.category === c ? C.violet : C.card }}>
-              <Icon name={c} size={20} color={f.category === c ? '#fff' : C.text} /><T style={{ fontSize: 12, color: f.category === c ? '#fff' : C.text }}>{t(c)}</T>
+              <Icon name={catIcon(c)} size={20} color={f.category === c ? '#fff' : C.text} /><T style={{ fontSize: 12, color: f.category === c ? '#fff' : C.text }}>{catName(c, t)}</T>
             </Press>
           ))}
+          {!readOnly && (
+            <Press accessibilityLabel={t('newCategory')} onPress={() => { tap(); setNewCategory(newCategory === null ? '' : null); setPanel(null); }}
+              style={{ width: 68, minHeight: 60, gap: 4, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, borderStyle: 'dashed' }}>
+              <Icon name="add" size={20} color={C.lilac} /><T style={{ fontSize: 12, color: C.lilac }}>{t('newShort')}</T>
+            </Press>
+          )}
         </ScrollView>
+
+        {newCategory !== null && (
+          <Animated.View entering={FadeIn.duration(160)} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}><Field label={t('newCategory')} value={newCategory} onChangeText={setNewCategory} autoFocus maxLength={24} onSubmitEditing={addCategory}
+              onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} /></View>
+            <Btn title={t('add')} onPress={addCategory} />
+          </Animated.View>
+        )}
 
         <TextInput accessibilityLabel={t('note')} placeholder={t('noTitle')} placeholderTextColor={C.muted} editable={!readOnly} value={f.title} onChangeText={(v) => set('title', v)}
           onFocus={() => { setTyping(true); setPanel(null); }} onBlur={() => setTyping(false)} returnKeyType="done"
@@ -169,6 +201,7 @@ export default function Add() {
           {pill('share', 'rooms', room ? room.name : t('onlyMe'), !!room)}
           {!existing && pill('repeat', 'repeat', f.repeat === 'never' ? t('repeat') : t(f.repeat), f.repeat !== 'never')}
           {existing?.room && <Btn small title={`💬 ${t('comments')}${existing.comments?.length ? ` (${existing.comments.length})` : ''}`} onPress={() => router.push({ pathname: '/comments', params: { id: existing._id } })} />}
+          {f.repeat === 'never' && pill('note', 'note', t('notes'), !!f.note)}
           {f.repeat === 'never' && pill('photo', 'photo', existing ? t('details') : t('photoShort'), !!(photo || existing?.image?.publicId))}
         </View>
 
@@ -181,6 +214,14 @@ export default function Add() {
                 <Btn small quiet={f.date !== shiftDay(today(), -1)} title={t('yesterday')} onPress={() => { set('date', shiftDay(today(), -1)); setPanel(null); }} />
               </View>
               <Calendar lang={lang} value={f.date} onChange={(v) => { set('date', v); setPanel(null); }} />
+            </Card>
+          )}
+
+          {panel === 'note' && (
+            <Card>
+              <Field label={t('notes')} value={f.note} onChangeText={(v) => set('note', v)} editable={!readOnly} multiline maxLength={500} autoFocus={!readOnly}
+                onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
+              {readOnly && !f.note && <T muted>{t('none')}</T>}
             </Card>
           )}
 

@@ -6,13 +6,10 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from './theme';
 
-// Outfit for Latin text. Nepali keeps the system font, which has proper bold Devanagari.
-let latin = true;
 let scale = 1; // larger in simple mode
 export const setTextScale = (value) => { scale = value; };
-export const setFontLang = (lang) => { latin = lang !== 'ne'; };
-const FACES = { 400: 'Outfit_400Regular', 500: 'Outfit_500Medium', 600: 'Outfit_600SemiBold', 700: 'Outfit_700Bold' };
-export const face = (weight = 400) => (latin ? { fontFamily: FACES[weight === 'bold' ? 700 : weight] || FACES[400], fontWeight: 'normal' } : { fontWeight: String(weight) });
+// The phone's own font (San Francisco or Roboto), which also has proper Devanagari.
+export const face = (weight = 400) => ({ fontWeight: String(weight) });
 
 export const tap = () => { if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 export const confirm = (title, ok) => (Platform.OS === 'web'
@@ -21,6 +18,7 @@ export const confirm = (title, ok) => (Platform.OS === 'web'
 
 const PATHS = {
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', insights: 'M5 20V12M12 20V4M19 20v-6',
+  tag: 'M4 4h8l8 8-8 8-8-8zM8.5 8.5h.01', note: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7',
   calendar: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', repeat: 'M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4M7 21l-3-3 3-3M4 18h12a4 4 0 004-4', photo: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 100-6 3 3 0 000 6z',
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', rooms: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-4 2.5-6 6-6s6 2 6 6M16 5a3.5 3.5 0 010 6M17 14c2.5.5 4 2.5 4 6', profile: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7',
   rent: 'M4 11l8-7 8 7v9H4z', food: 'M6 3v6a2 2 0 004 0V3M8 3v18M17 21V3c-2 1-3 4-3 8h3', bills: 'M13 3L5 13h6l-1 8 8-11h-6z', study: 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5', travel: 'M3 14l18-9-5 16-4-7z', other: 'M5 12h.01M12 12h.01M19 12h.01', add: 'M12 5v14M5 12h14', settle: 'M5 12l5 5 9-10',

@@ -7,6 +7,7 @@ import { C } from '../../lib/theme';
 import { fmt, today } from '../../lib/money';
 import { BillCard } from '../../lib/bill';
 import { CatTile, Days, Waiting } from '../../lib/expense-row';
+import { catColor, catName } from '../../lib/category';
 import { SplitHero } from '../../lib/split-hero';
 import { budgetRows, byMonth, personal, shared } from '../../lib/stats';
 import * as store from '../../lib/store';
@@ -62,13 +63,13 @@ export default function Home() {
       {!simple && cats.length > 0 && (
         <Animated.View layout={LinearTransition.duration(220)} style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', height: 10, gap: 3, borderRadius: 5, overflow: 'hidden' }}>
-            {cats.map(([c, v]) => <Animated.View key={c} layout={LinearTransition.duration(400)} style={{ flex: v, backgroundColor: C.cats[c] || C.cats.other }} />)}
+            {cats.map(([c, v]) => <Animated.View key={c} layout={LinearTransition.duration(400)} style={{ flex: v, backgroundColor: catColor(c) }} />)}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4 }}>
             {cats.slice(0, 4).map(([c, v]) => (
               <View key={c} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.cats[c] || C.cats.other }} />
-                <T muted>{t(c)} {fmt(v, home)}</T>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: catColor(c) }} />
+                <T muted>{catName(c, t)} {fmt(v, home)}</T>
               </View>
             ))}
           </View>
