@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.example.halfsy",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#6A58F0",
         "foregroundImage": "./assets/android-icon-foreground.png"
@@ -58,6 +59,7 @@
       "eas": {
         "projectId": "bcf41cad-f7b2-4f61-8d1a-fbaa098cb64d"
       }
-    }
+    },
+    "owner": "wolvieee69"
   }
 }

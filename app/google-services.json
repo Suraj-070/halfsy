@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "506756949576",
+    "project_id": "halfsy-f0cc3",
+    "storage_bucket": "halfsy-f0cc3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:506756949576:android:1a706ca6e4de3886121a7d",
+        "android_client_info": {
+          "package_name": "com.suraj.halfsy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBBHlYRfElmvpK6rJ_R6xf9lqwC-nyHe9g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
