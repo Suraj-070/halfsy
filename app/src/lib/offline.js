@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Last seen data and expenses waiting to sync, kept per account.
-const CACHEABLE = /^\/(expenses|rooms(\/[a-f0-9]+)?|bills|rates|activity)$/;
+const CACHEABLE = /^\/(expenses|rooms(\/[a-f0-9]+(\/list)?)?|bills|rates|activity)$/;
 const read = async (k) => { try { return JSON.parse(await AsyncStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => AsyncStorage.setItem(k, JSON.stringify(v)).catch(() => {});
 

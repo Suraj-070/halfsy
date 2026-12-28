@@ -25,6 +25,7 @@ export default function Profile() {
         <T style={{ fontSize: 24, fontWeight: '700' }}>{session.user.name}</T>
         <T muted>{session.user.email}</T>
       </View>
+      <Row icon="repeat" title={t('recurring')} sub={t('recurringSub')} onPress={() => router.push('/bills')} />
       <Row icon="profile" title={t('editProfile')} sub={t('editSub')} onPress={open('edit')} />
       <Row icon="other" title={t('preferences')} sub={t('prefsSub')} onPress={open('prefs')} />
       <Row icon="bills" title={t('account')} sub={t('accountSub')} onPress={open('account')} />

@@ -213,3 +213,36 @@ test('a change in a room reaches the other member live, and strangers hear nothi
   assert.equal(heardByStranger, 0);
   sb.close(); sc.close(); http.closeAllConnections(); http.close();
 });
+
+test('recurring edits, shopping list and comments', async (t) => {
+  const server = createApp({ secret: 'x'.repeat(40), limit: 100 }).listen(0);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const call = async (method, path, token, body) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const reg = async (name) => (await call('POST', '/auth/register', '', { name, email: `${name}@list.test`, password: 'test-password-1' })).body.token;
+  const s = await reg('suraj'), a = await reg('asha'), x = await reg('stranger');
+  const room = (await call('POST', '/rooms', s, { name: 'Flat' })).body;
+  await call('POST', '/rooms/join', a, { code: room.code });
+
+  const bill = (await call('POST', '/bills', s, { title: 'Net', amount: 5000, currency: 'AUD', every: 'monthly', nextDue: '2027-01-31T12:00:00Z', room: room._id })).body;
+  assert.equal((await call('PUT', `/bills/${bill._id}`, a, { amount: 1 })).status, 403);
+  assert.equal((await call('PUT', `/bills/${bill._id}`, x, { amount: 1 })).status, 403);
+  const paused = (await call('PUT', `/bills/${bill._id}`, s, { amount: 6000, paused: true })).body;
+  assert.equal(paused.amount, 6000);
+  assert.equal((await call('POST', `/bills/${bill._id}/paid`, s, {})).status, 409);
+
+  const item = (await call('POST', `/rooms/${room._id}/list`, s, { name: 'Milk' })).body;
+  assert.equal((await call('GET', `/rooms/${room._id}/list`, x)).status, 404);
+  assert.equal((await call('PATCH', `/rooms/${room._id}/list/${item._id}`, a, { done: true })).body.doneName, 'asha');
+  await call('POST', `/rooms/${room._id}/list/clear`, a, { ids: [item._id] });
+  assert.equal((await call('GET', `/rooms/${room._id}/list`, s)).body.length, 0);
+
+  const e = (await call('POST', '/expenses', s, { title: 'Food', amount: 4000, currency: 'AUD', room: room._id })).body;
+  assert.equal((await call('POST', `/expenses/${e._id}/comments`, x, { text: 'hi' })).status, 404);
+  assert.equal((await call('POST', `/expenses/${e._id}/comments`, a, { text: 'What was this?' })).status, 201);
+  const seen = (await call('GET', '/expenses', s)).body.find((y) => y._id === e._id);
+  assert.equal(seen.comments[0].text, 'What was this?');
+});

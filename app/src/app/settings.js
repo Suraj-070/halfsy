@@ -18,7 +18,7 @@ const cell = (v) => `"${String(v).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g,
 
 export default function Settings() {
   const { section } = useLocalSearchParams();
-  const { api, t, lang, setLang, session, save, home, themeMode, setTheme, showAs, setShowAs, lockOn, setLock, version } = useApp();
+  const { api, t, lang, setLang, session, save, home, themeMode, setTheme, showAs, setShowAs, lockOn, setLock, version, simple, setSimple } = useApp();
   const [avatar, setAvatar] = useState(null);
   const [canLock, setCanLock] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', emailPassword: '', current: '', next: '' });
@@ -92,6 +92,10 @@ export default function Settings() {
       </>)}
       {section === 'prefs' && (<>
       <Card><T muted>{t('appearance')}</T><Chips options={['system', 'dark', 'light']} value={themeMode} onChange={setTheme} label={t} /></Card>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}><T style={{ fontWeight: '600' }}>{t('simpleMode')}</T><T muted>{t('simpleHelp')}</T></View>
+        <Switch accessibilityLabel={t('simpleMode')} value={simple} onValueChange={setSimple} trackColor={{ true: C.violet, false: C.chip }} thumbColor="#fff" />
+      </Card>
       {canLock && (
         <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1 }}><T style={{ fontWeight: '600' }}>{t('appLock')}</T><T muted>{t('appLockHelp')}</T></View>

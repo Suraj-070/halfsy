@@ -30,7 +30,7 @@ function Line({ e, rates, sub, amount }) {
         <CatTile name={e.category} />
         <View style={{ flex: 1 }}>
           <T style={{ fontWeight: '600', fontSize: 16 }}>{e.title}</T>
-          <T muted>{sub ? sub(e) : t(e.category)}{e.image?.publicId ? '  📎' : ''}</T>
+          <T muted>{sub ? sub(e) : t(e.category)}{e.image?.publicId ? '  📎' : ''}{e.comments?.length ? `  💬 ${e.comments.length}` : ''}</T>
         </View>
         <Price amount={amount ? amount(e) : e.myShare} currency={e.currency} rates={e.rates || rates} />
       </Press>

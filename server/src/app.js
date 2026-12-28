@@ -7,7 +7,7 @@ const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 const cloudinary = require('cloudinary').v2;
 const { createSync } = require('./sync');
-const { User, Room, Expense, Payment, Bill, Activity } = require('./models');
+const { User, Room, Expense, Payment, Bill, Activity, Item } = require('./models');
 const { notify } = require('./notify');
 const mail = require('./mail');
 const M = require('./money');
@@ -265,7 +265,7 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
       const heir = room.members.find((m) => m.user && String(m.user) !== String(uid));
       if (!heir) {
         await erase({ room: room._id });
-        await Promise.all([Payment.deleteMany({ room: room._id }), Bill.deleteMany({ room: room._id }), Activity.deleteMany({ room: room._id })]);
+        await Promise.all([Payment.deleteMany({ room: room._id }), Bill.deleteMany({ room: room._id }), Item.deleteMany({ room: room._id }), Activity.deleteMany({ room: room._id })]);
         await room.deleteOne();
         continue;
       }
@@ -273,6 +273,7 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
       for (const e of await Expense.find({ room: room._id })) {
         if (String(e.owner) === String(uid)) { await dropImage(e); e.image = undefined; }
         for (const h of e.history) if (h.by === req.user.name) h.by = 'Former member';
+        for (const c of e.comments || []) if (String(c.user) === String(uid)) c.name = 'Former member';
         await e.save();
       }
       for (const bill of await Bill.find({ room: room._id })) {
@@ -503,6 +504,46 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
     res.json(e);
   });
 
+  // Comments belong to shared expenses, so questions stay next to the amount.
+  app.post('/api/expenses/:id/comments', async (req, res) => {
+    const e = await visible(req);
+    if (!e.room) throw bad('Comments are for room expenses');
+    const room = await myRoom(req, String(e.room));
+    const text = str(req.body.text, 'Comment').slice(0, 500);
+    if (e.comments.length >= 100) throw bad('This expense has too many comments');
+    e.comments.push({ user: req.user._id, name: req.user.name, text });
+    await e.save();
+    await notify(room, req.user, 'comment', { title: e.title });
+    res.status(201).json(e);
+  });
+
+  // Shopping list
+  app.get('/api/rooms/:id/list', async (req, res) => {
+    const room = await myRoom(req, req.params.id);
+    res.json(await Item.find({ room: room._id }).sort({ createdAt: 1 }).lean());
+  });
+  app.post('/api/rooms/:id/list', async (req, res) => {
+    const room = await myRoom(req, req.params.id);
+    const name = str(req.body.name, 'Item').slice(0, 80);
+    if ((await Item.find({ room: room._id }).lean()).length >= 100) throw bad('The list is full');
+    res.status(201).json(await Item.create({ room: room._id, name, by: req.user._id, byName: req.user.name }));
+  });
+  app.post('/api/rooms/:id/list/clear', async (req, res) => {
+    const room = await myRoom(req, req.params.id);
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((x) => typeof x === 'string') : [];
+    await Item.deleteMany({ room: room._id, _id: { $in: ids } });
+    res.json({ ok: true });
+  });
+  app.patch('/api/rooms/:id/list/:item', async (req, res) => {
+    const room = await myRoom(req, req.params.id);
+    const item = await Item.findById(req.params.item);
+    if (!item || String(item.room) !== String(room._id)) throw fail(404, 'Not found');
+    item.done = !!req.body.done;
+    item.doneName = item.done ? req.user.name : undefined;
+    await item.save();
+    res.json(item);
+  });
+
   // Recurring bills. Personal ones are private; room ones are visible to the whole room.
   app.get('/api/bills', async (req, res) => {
     const rooms = await myRooms(req);
@@ -531,6 +572,28 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
     if (room) await notify(room, req.user, 'bill_added', { title: bill.title, amount: bill.amount, currency: bill.currency });
     res.status(201).json(bill);
   });
+  app.put('/api/bills/:id', async (req, res) => {
+    const bill = await Bill.findById(req.params.id);
+    if (!bill) throw fail(404, 'Not found');
+    if (String(bill.owner) !== String(req.user._id)) throw fail(bill.room ? 403 : 404, bill.room ? 'Only the person who added it can change this' : 'Not found');
+    if (bill.room) await myRoom(req, String(bill.room));
+    const b = req.body;
+    if (b.title !== undefined) bill.title = str(b.title, 'Title');
+    if (b.amount !== undefined) bill.amount = amountOf(b.amount);
+    if (b.currency !== undefined) bill.currency = currencyOf(b.currency);
+    if (b.every !== undefined) {
+      if (!['weekly', 'fortnightly', 'monthly'].includes(b.every)) throw bad('Pick how often it repeats');
+      bill.every = b.every;
+    }
+    if (b.nextDue !== undefined) {
+      const due = dateOf(b.nextDue);
+      // Keep the usual day of the month unless the date itself was moved.
+      if (+due !== +bill.nextDue) { bill.nextDue = due; bill.anchorDay = due.getUTCDate(); }
+    }
+    if (b.paused !== undefined) bill.paused = !!b.paused;
+    await bill.save();
+    res.json(bill);
+  });
   app.delete('/api/bills/:id', async (req, res) => {
     const bill = await Bill.findById(req.params.id);
     if (!bill) return res.json({ ok: true });
@@ -542,6 +605,7 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
   app.post('/api/bills/:id/paid', async (req, res) => {
     const bill = await Bill.findById(req.params.id);
     if (!bill || (!bill.room && String(bill.owner) !== String(req.user._id))) throw fail(404, 'Not found');
+    if (bill.paused) throw fail(409, 'This bill is paused');
     const room = bill.room ? await myRoom(req, String(bill.room)) : null;
     const asked = req.body || {};
     // The app sends the date it was looking at, so two people cannot pay the same period twice.

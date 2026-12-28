@@ -8,6 +8,7 @@ import { C, SPLIT } from '../../lib/theme';
 import { BillCard } from '../../lib/bill';
 import { inviteLink, QR } from '../../lib/invite';
 import { Avatar } from '../../lib/avatar';
+import { ShoppingList } from '../../lib/shopping';
 import { Viewer } from '../../lib/viewer';
 import { Price, useMoney } from '../../lib/price';
 import { convert, day, fmt, today } from '../../lib/money';
@@ -20,7 +21,7 @@ export default function Room() {
   const { api, t, home, version, pending, hidden, peek } = useApp();
   const money = useMoney();
   const { data: [detail, r, allBills], error: loadError, reload } = useLive([`/rooms/${id}`, '/rates', '/bills', '/expenses']);
-  const data = detail ? { ...detail, bills: (allBills || []).filter((x) => x.room === id) } : null;
+  const data = detail ? { ...detail, bills: (allBills || []).filter((x) => x.room === id && !x.paused) } : null;
   const rates = r?.rates;
   const [tab, setTab] = useState('overview');
   const [media, setMedia] = useState(null);
@@ -74,7 +75,7 @@ export default function Room() {
           {members.slice(0, 4).map((m) => <View key={m._id} style={{ marginLeft: -10, borderWidth: 2, borderColor: C.bg, borderRadius: 22 }}><Avatar name={m.name} uri={data.avatars?.[m._id]} size={36} /></View>)}
         </View>
       </View>
-      <Segmented options={['overview', 'expenses', 'media', 'members']} value={tab} onChange={setTab} label={(o) => t(o === 'expenses' ? 'recent' : o)} />
+      <Segmented options={['overview', 'expenses', 'list', 'media', 'members']} value={tab} onChange={setTab} label={(o) => t(o === 'expenses' ? 'recent' : o)} />
       <Err>{error || loadError}</Err>
       {pending.filter((p) => p.room === id).map((p) => <Waiting key={p.clientId} item={p} rates={rates} />)}
 
@@ -122,6 +123,8 @@ export default function Room() {
       {!expenses.length && <T muted>{t('noExpenses')}</T>}
       <Days list={expenses.map((e) => ({ ...e, mine: isMine(e) }))} rates={rates} amount={(e) => e.amount} sub={(e) => `${e.paidBy.map((p) => who(p.member)).join(', ')} ${t('paid')}`} />
       </>)}
+
+      {tab === 'list' && <ShoppingList room={id} />}
 
       {tab === 'media' && (<>
         {!media && !error && <Skeleton />}

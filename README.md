@@ -58,6 +58,12 @@ Open apps update by themselves when you or a room member changes something (Sock
 New expenses without a photo, repeat or custom split show at once and are sent in the
 background. The app also opens from the last saved data while the server is waking up.
 
+## Recurring, shopping list, comments, simple mode
+- Profile > Recurring: monthly totals, edit, pause, reminder days and time, overdue follow-ups.
+- Room > List: shared shopping list; bought items become one split expense.
+- Room expenses have comments (open the expense, then Comments).
+- Settings > Preferences > Simple mode: bigger text, fewer things on the home screen.
+
 ## Not built yet
 Web or email reminders, email verification at sign-up, a privacy policy page.
 

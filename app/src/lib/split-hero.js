@@ -7,13 +7,13 @@ import { Press, T, tap, useCountUp } from './ui';
 
 // The Halfsy coin, opened up: your money on one half, rooms on the other. They are never added together.
 export function SplitHero({ kind, onChange, mine, rooms }) {
-  const { t, home } = useApp();
+  const { t, home, simple } = useApp();
   const half = (key, label, value) => {
     const on = kind === key;
     const left = key === 'personal';
     const ink = left ? SPLIT.onMine : SPLIT.onRoom;
     return (
-      <Animated.View layout={LinearTransition.springify().damping(19).stiffness(190)} style={{ flex: on ? 2.3 : 1 }}>
+      <Animated.View layout={LinearTransition.springify().damping(19).stiffness(190)} style={{ flex: on ? (simple ? 1.6 : 2.3) : 1 }}>
         <Press accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${t(label)} ${fmt(value, home)}`} onPress={() => { tap(); onChange(key); }}
           style={{ height: 168, padding: 18, justifyContent: 'space-between', backgroundColor: left ? SPLIT.mine : SPLIT.room,
             borderTopLeftRadius: left ? 44 : 12, borderBottomLeftRadius: left ? 44 : 12, borderTopRightRadius: left ? 12 : 44, borderBottomRightRadius: left ? 12 : 44 }}>

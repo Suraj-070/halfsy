@@ -8,6 +8,7 @@ const TEXT = {
   bill_added: (n) => `${n.actor} added the bill ${n.title}: ${money(n.amount, n.currency)}`,
   bill_paid: (n) => `${n.actor} paid ${n.title}: ${money(n.amount, n.currency)}`,
   joined: (n) => `${n.actor} joined the room`,
+  comment: (n) => `${n.actor} commented on ${n.title}`,
 };
 
 // Saves the event for the in-app list, then sends a phone push to anyone who registered one.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -8,6 +8,8 @@ import { C } from './theme';
 
 // Outfit for Latin text. Nepali keeps the system font, which has proper bold Devanagari.
 let latin = true;
+let scale = 1; // larger in simple mode
+export const setTextScale = (value) => { scale = value; };
 export const setFontLang = (lang) => { latin = lang !== 'ne'; };
 const FACES = { 400: 'Outfit_400Regular', 500: 'Outfit_500Medium', 600: 'Outfit_600SemiBold', 700: 'Outfit_700Bold' };
 export const face = (weight = 400) => (latin ? { fontFamily: FACES[weight === 'bold' ? 700 : weight] || FACES[400], fontWeight: 'normal' } : { fontWeight: String(weight) });
@@ -38,12 +40,12 @@ export const Logo = ({ size = 32 }) => (
 export function Screen({ children, top = true, footer }) {
   const inset = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" enabled={!!footer && Platform.OS !== 'web'} keyboardVerticalOffset={footer ? 90 : 0}>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.screen, { paddingTop: (top ? inset.top : 0) + 14, paddingBottom: inset.bottom + 32 }]}>
         {children}
       </ScrollView>
       {footer && <View style={[s.screen, { paddingTop: 8, paddingBottom: inset.bottom + 12 }]}>{footer}</View>}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 const move = LinearTransition.duration(220);
@@ -99,7 +101,9 @@ export function useCountUp(target, ms = 600) {
 export const H = ({ children }) => <Text maxFontSizeMultiplier={1.4} style={[s.h, face(700)]}>{children}</Text>;
 export function T({ children, muted, style }) {
   const flat = StyleSheet.flatten([{ color: muted ? C.muted : C.text, fontSize: muted ? 13 : 15 }, style]);
-  return <Text maxFontSizeMultiplier={1.4} style={[flat, face(flat.fontWeight || 400)]}>{children}</Text>;
+  // Headline numbers are already big, so only reading sizes grow.
+  const size = flat.fontSize < 28 ? flat.fontSize * scale : flat.fontSize;
+  return <Text maxFontSizeMultiplier={1.4} style={[flat, { fontSize: size }, face(flat.fontWeight || 400)]}>{children}</Text>;
 }
 export const Err = ({ children }) => (children ? <Text accessibilityRole="alert" style={{ color: C.red }}>{children}</Text> : null);
 export const Btn = ({ title, onPress, quiet, disabled, small }) => (

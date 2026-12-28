@@ -25,7 +25,7 @@ export default function Add() {
   const [panel, setPanel] = useState(null); // null shows the keypad
   const [typing, setTyping] = useState(false);
   const [rooms, setRooms] = useState([]);
-  const [f, setF] = useState({ amount: params.amount || '', title: params.title || '', category: params.category || 'food', currency: params.currency || home, date: today(), repeat: 'never', room: params.room || null, splitType: 'none', rotate: false, turn: null });
+  const [f, setF] = useState({ amount: params.amount || '', title: params.title || '', category: params.category || 'food', currency: params.currency || home, date: today(), repeat: params.repeat || 'never', room: params.room || null, splitType: params.split || 'none', rotate: false, turn: null });
   const [people, setPeople] = useState([]); // sharing
   const [payers, setPayers] = useState([]);
   const [values, setValues] = useState({}); // custom amount or percent per member
@@ -106,6 +106,8 @@ export default function Add() {
       // Simple new expenses appear straight away and are sent in the background.
       if (!existing && !photo && f.repeat === 'never' && (!f.room || f.splitType === 'none' || (f.splitType === 'equal' && people.length))) {
         await enqueue({ ...body, clientId });
+        // Items bought from the shopping list leave it once they are an expense.
+        if (params.listItems && f.room) api(`/rooms/${f.room}/list/clear`, { body: { ids: params.listItems.split(',') } }).catch(() => {});
         tap(); return router.back();
       }
       if (!existing && f.repeat !== 'never') await api('/bills', { body: { ...body, every: f.repeat, nextDue: body.date, rotate: f.rotate, turn: f.turn || undefined } });
@@ -166,6 +168,7 @@ export default function Add() {
           {pill('date', 'calendar', niceDate(f.date, lang, t), f.date !== today())}
           {pill('share', 'rooms', room ? room.name : t('onlyMe'), !!room)}
           {!existing && pill('repeat', 'repeat', f.repeat === 'never' ? t('repeat') : t(f.repeat), f.repeat !== 'never')}
+          {existing?.room && <Btn small title={`💬 ${t('comments')}${existing.comments?.length ? ` (${existing.comments.length})` : ''}`} onPress={() => router.push({ pathname: '/comments', params: { id: existing._id } })} />}
           {f.repeat === 'never' && pill('photo', 'photo', existing ? t('details') : t('photoShort'), !!(photo || existing?.image?.publicId))}
         </View>
 

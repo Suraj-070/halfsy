@@ -43,6 +43,7 @@ exports.Expense = model('Expense', new Schema({
   clientId: { type: String, maxlength: 64 }, // lets the app retry an offline add without duplicating it
   deletedAt: { type: Date, default: null }, // soft delete, so it can be undone
   history: [{ _id: false, by: String, action: String, at: { type: Date, default: Date.now } }],
+  comments: [{ _id: false, user: id, name: String, text: { type: String, maxlength: 500 }, at: { type: Date, default: Date.now } }],
 }, t));
 
 exports.Payment = model('Payment', new Schema({
@@ -69,7 +70,18 @@ exports.Bill = model('Bill', new Schema({
   anchorDay: Number,
   rotate: { type: Boolean, default: false }, // room members take turns paying
   turn: id,
+  paused: { type: Boolean, default: false },
   history: [{ _id: false, member: id, name: String, date: Date, amount: Number, at: { type: Date, default: Date.now } }],
+}, t));
+
+// The room's shared shopping list.
+exports.Item = model('Item', new Schema({
+  room: { type: id, required: true, index: true },
+  name: { type: String, required: true, maxlength: 80 },
+  by: id,
+  byName: String,
+  done: { type: Boolean, default: false },
+  doneName: String,
 }, t));
 
 exports.Activity = model('Activity', new Schema({

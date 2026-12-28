@@ -5,11 +5,12 @@ import { io } from 'socket.io-client';
 import { useFocusEffect } from 'expo-router';
 import { getLocales } from 'expo-localization';
 import * as LocalAuth from 'expo-local-authentication';
+import { REMIND_DEFAULT, syncReminders } from './reminders';
 import * as store from './store';
 import * as off from './offline';
 import { C, setPalette } from './theme';
 import { dict } from './i18n';
-import { Btn, Logo, restyle, setFontLang, T, tap } from './ui';
+import { Btn, Logo, restyle, setFontLang, setTextScale, T, tap } from './ui';
 
 const HOST = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
 const BASE = HOST + '/api';
@@ -34,12 +35,14 @@ export function AppProvider({ children }) {
   const [pending, setPending] = useState([]);
   const [version, setVersion] = useState(0); // bumps so open screens reload
   const [toast, setToast] = useState(null);
+  const [simple, setSimpleState] = useState(false);
+  const [remind, setRemindState] = useState(REMIND_DEFAULT);
   const [hidden, setHidden] = useState([]); // deleted here, before the server has answered
   const memory = useRef({});
   const asked = useRef({});
   const system = useColorScheme();
   const scheme = themeMode === 'system' ? (system === 'light' ? 'light' : 'dark') : themeMode;
-  setPalette(scheme); restyle(scheme); setFontLang(lang);
+  setPalette(scheme); restyle(scheme); setFontLang(lang); setTextScale(simple ? 1.2 : 1);
 
   useEffect(() => {
     Promise.all(['session', 'lang', 'theme', 'lock', 'welcomed', 'showAs'].map((k) => store.get(k)))
@@ -120,6 +123,19 @@ export function AppProvider({ children }) {
     flush();
   };
 
+  useEffect(() => {
+    store.get('simple').then((v) => setSimpleState(v === '1'));
+    store.get('remind').then((v) => { if (v) setRemindState(JSON.parse(v)); });
+  }, []);
+  const setSimple = (on) => { setSimpleState(on); store.set('simple', on ? '1' : null); };
+  const setRemind = (value) => { setRemindState(value); store.set('remind', JSON.stringify(value)); };
+  // Reminders follow the bill list wherever it was changed, without opening a particular screen.
+  useEffect(() => {
+    if (!userId || !ready) return;
+    const timer = setTimeout(() => api('/bills').then((bills) => syncReminders(bills, t('reminder'), t('overdue'), remind)).catch(() => {}), 800);
+    return () => clearTimeout(timer);
+  }, [userId, ready, version, remind, lang]);
+
   // Live updates: a ping from the server makes open screens fetch again.
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -171,7 +187,7 @@ export function AppProvider({ children }) {
   };
 
   const value = {
-    ready, session, api, save, hidden, removeExpense,
+    ready, session, api, save, simple, setSimple, remind, setRemind, hidden, removeExpense,
     peek: (path) => memory.current[userId + path], lang, t, showUndo, version, scheme, offline, pending, enqueue, welcomed, themeMode, lockOn, showAs,
     setShowAs: (v) => { setShowAsState(v); store.set('showAs', v); },
     setLang: (l) => { setLangState(l); store.set('lang', l); },

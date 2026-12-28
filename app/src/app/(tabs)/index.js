@@ -5,7 +5,6 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useApp, useLive } from '../../lib/ctx';
 import { C } from '../../lib/theme';
 import { fmt, today } from '../../lib/money';
-import { syncReminders } from '../../lib/reminders';
 import { BillCard } from '../../lib/bill';
 import { CatTile, Days, Waiting } from '../../lib/expense-row';
 import { SplitHero } from '../../lib/split-hero';
@@ -24,14 +23,13 @@ function usual(list) {
 }
 
 export default function Home() {
-  const { api, t, home, session, pending, offline } = useApp();
+  const { t, home, session, pending, offline, simple } = useApp();
   const { data: [expenses, bills, r, activity], error, setError, reload } = useLive(['/expenses', '/bills', '/rates', '/activity']);
   const [kind, setKind] = useState('personal');
   const [seen, setSeen] = useState(null);
   const rates = r?.rates;
 
   useEffect(() => { store.get('seen').then(setSeen); store.get('invite').then((c) => { if (c) router.push('/rooms'); }); }, [activity]);
-  useEffect(() => { if (bills) syncReminders(bills, t('reminder')).catch(() => {}); }, [bills]);
   const run = async (fn) => { try { await fn(); tap(); await reload(); } catch (e) { setError(e.message); } };
 
   const month = today().slice(0, 7);
@@ -44,6 +42,7 @@ export default function Home() {
   const warnings = kind === 'personal' ? budgetRows(session.user, mine, home, rates).filter((x) => x.part >= 0.8) : [];
   const unread = (activity || []).filter((a) => !seen || a.createdAt > seen).length;
   const again = usual(list);
+  const due = bills?.filter((b) => !b.paused) || [];
   const waiting = pending.filter((p) => !!p.room === (kind === 'rooms'));
 
   return (
@@ -60,7 +59,7 @@ export default function Home() {
       <SplitHero kind={kind} onChange={setKind} mine={mine.total} rooms={ours.total} />
       {stats.missing && <T muted>{t('noRates')}</T>}
 
-      {cats.length > 0 && (
+      {!simple && cats.length > 0 && (
         <Animated.View layout={LinearTransition.duration(220)} style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', height: 10, gap: 3, borderRadius: 5, overflow: 'hidden' }}>
             {cats.map(([c, v]) => <Animated.View key={c} layout={LinearTransition.duration(400)} style={{ flex: v, backgroundColor: C.cats[c] || C.cats.other }} />)}
@@ -84,7 +83,7 @@ export default function Home() {
         </Press>
       ))}
 
-      {again.length > 0 && (
+      {!simple && again.length > 0 && (
         <>
           <Head title={t('addAgain')} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -99,8 +98,8 @@ export default function Home() {
         </>
       )}
 
-      {(bills?.length || 0) > 0 && <Head title={t('due')} action={bills.length > 2 ? t('seeAll') : null} onPress={() => router.push('/bills')} />}
-      {bills?.slice(0, 2).map((b, i) => <BillCard key={b._id} i={i} bill={b} rates={rates} run={run} />)}
+      {bills && <Head title={t(due.length ? 'due' : 'recurring')} action={t('seeAll')} onPress={() => router.push('/bills')} />}
+      {due.slice(0, 2).map((b, i) => <BillCard key={b._id} i={i} bill={b} rates={rates} run={run} />)}
 
       <Head title={t('latest')} action={list.length ? t('seeAll') : null} onPress={() => router.push({ pathname: '/expenses', params: { kind } })} />
       {waiting.map((p) => <Waiting key={p.clientId} item={p} rates={rates} />)}
