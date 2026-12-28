@@ -144,6 +144,7 @@ function createApp({ secret, limit = 20, sendCode = mail.sendCode }) {
   app.attachSync = (server) => sync.attach(server, origin);
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0)); // set to 1 behind Render, Railway etc.
   app.use(cors({ origin }));
+  app.get('/health', (req, res) => res.send('ok'));
   app.use(express.json({ limit: '300kb' }));
   const profile = (u) => ({ id: u._id, name: u.name, email: u.email, currency: u.currency, budgets: u.budgets || {}, categories: [...(u.categories || [])], budgetCurrency: u.budgetCurrency || u.currency });
   const token = (u) => ({ token: jwt.sign({ id: u._id, v: u.tokenVersion || 0 }, secret, { expiresIn: '30d' }), user: profile(u) });
